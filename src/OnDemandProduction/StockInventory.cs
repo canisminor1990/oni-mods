@@ -22,7 +22,25 @@ namespace StockProduction
 			WorldInventory inventory = GetInventory(building);
 			if (inventory == null)
 				return 0f;
-			return inventory.GetTotalAmount(tag, false);
+			float amount = inventory.GetTotalAmount(tag, false);
+			// Glass forge's recipe result is molten glass. Players cool it, or leave
+			// it to cool, so the stock is mostly solid glass. Those are different
+			// elements and both have to count toward the mass target.
+			Tag sameMaterial = GlassPartner(tag);
+			if (sameMaterial.IsValid && sameMaterial != tag)
+				amount += inventory.GetTotalAmount(sameMaterial, false);
+			return amount;
+		}
+
+		private static Tag GlassPartner(Tag tag)
+		{
+			Tag molten = SimHashes.MoltenGlass.CreateTag();
+			Tag solid = SimHashes.Glass.CreateTag();
+			if (tag == molten)
+				return solid;
+			if (tag == solid)
+				return molten;
+			return Tag.Invalid;
 		}
 
 		public static int GetCount(KMonoBehaviour building, Tag tag)
