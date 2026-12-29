@@ -89,6 +89,17 @@ namespace ModListPreviews
 
 			if (IsSteam(mod) && ulong.TryParse(mod.label.id, out ulong steamId))
 			{
+				Texture2D steam = LoadSteamLive(steamId);
+				if (IsSteamPlaceholder(steam))
+				{
+					Texture2D bundled = LoadLocal(mod);
+					if (bundled != null)
+					{
+						Store(key, bundled, true, false);
+						return bundled;
+					}
+				}
+
 				if (IsForced(steamId))
 				{
 					MarkPending(key);
@@ -97,7 +108,6 @@ namespace ModListPreviews
 					return null;
 				}
 
-				Texture2D steam = LoadSteamLive(steamId);
 				if (steam != null)
 				{
 					Store(key, steam, false, false);
@@ -157,7 +167,7 @@ namespace ModListPreviews
 			{
 				ulong steamId = pending[i];
 				Texture2D steam = LoadSteamLive(steamId);
-				if (steam == null)
+				if (steam == null || IsSteamPlaceholder(steam))
 					continue;
 				Store("Steam:" + steamId, steam, false, false);
 				absorbed++;
@@ -283,6 +293,12 @@ namespace ModListPreviews
 				}
 			}
 			return null;
+		}
+
+		// ONI can leave its initial 2x2 texture in place when LoadImage fails (e.g. a GIF).
+		private static bool IsSteamPlaceholder(Texture2D texture)
+		{
+			return texture != null && texture.width == 2 && texture.height == 2;
 		}
 
 		private static Texture2D LoadSteamLive(ulong steamId)
@@ -478,7 +494,14 @@ namespace ModListPreviews
 
 		private static void MarkFailed(ulong steamId)
 		{
+			// A bundled preview may already be visible while a forced download finishes.
+			lock (Gate)
+			{
+				if (HasTextureLocked(steamId))
+					return;
+			}
 			Store("Steam:" + steamId, null, false, false);
+			RememberRetry(steamId);
 		}
 
 		private static void StartHttpBatches(List<ulong> ids)
@@ -683,16 +706,12 @@ namespace ModListPreviews
 					if (tex != null)
 						Store("Steam:" + steamId, tex, true, false);
 					else
-					{
 						MarkFailed(steamId);
-						RememberRetry(steamId);
-					}
 					PreviewListUI.RefreshOpenScreen();
 				});
 				return;
 			}
 
-			RememberRetry(steamId);
 			PreviewPump.Enqueue(() =>
 			{
 				MarkFailed(steamId);
